@@ -11,6 +11,17 @@ import {
 } from 'lucide-react';
 import { formatFileSize } from '../utils/formatters';
 
+const ALLOWED_EXTENSIONS = ['.csv', '.xlsx', '.xls'];
+const ACCEPTED_FILE_TYPES =
+  '.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+const INVALID_FILE_MESSAGE =
+  'Format file tidak didukung. Hanya file .csv, .xlsx, atau .xls yang dapat diunggah.';
+
+const isAllowedFile = (selected) => {
+  const name = (selected?.name || '').toLowerCase();
+  return ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext));
+};
+
 export default function ControlPanel({
   file,
   onFileChange,
@@ -23,6 +34,7 @@ export default function ControlPanel({
   loading,
   error,
   onClearError,
+  onFileError,
   onSubmit,
   backendOnline,
   apiBaseUrl,
@@ -33,6 +45,11 @@ export default function ControlPanel({
   const handleFiles = (fileList) => {
     if (!fileList || fileList.length === 0) return;
     const selected = fileList[0];
+    if (!isAllowedFile(selected)) {
+      if (inputRef.current) inputRef.current.value = '';
+      onFileError?.(INVALID_FILE_MESSAGE);
+      return;
+    }
     onFileChange(selected);
     if (error) onClearError();
   };
@@ -69,23 +86,23 @@ export default function ControlPanel({
             Upload Dataset &amp; Konfigurasi Model
           </h2>
           <p className="text-xs text-slate-500">
-            Unggah file CSV historis limbah harian dan atur parameter prediksi sesuai kebutuhan.
+            Unggah file CSV atau Excel (.xlsx/.xls) historis limbah harian dan atur parameter prediksi sesuai kebutuhan.
           </p>
         </div>
       </div>
 
       <form onSubmit={handleFormSubmit} className="space-y-5">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Kolom Kiri: Upload CSV */}
+          {/* Kolom Kiri: Upload CSV / Excel */}
           <div className="lg:col-span-5">
             <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-600">
-              File Dataset (.CSV)
+              File Dataset (.CSV, .XLSX, .XLS)
             </label>
 
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,text/csv"
+              accept={ACCEPTED_FILE_TYPES}
               onChange={(e) => handleFiles(e.target.files)}
               className="hidden"
               disabled={loading}
@@ -115,7 +132,7 @@ export default function ControlPanel({
                   <UploadCloud className="h-5 w-5" />
                 </div>
                 <p className="text-sm font-medium text-slate-800">
-                  Tarik &amp; lepas file CSV di sini, atau{' '}
+                  Tarik &amp; lepas file CSV atau Excel di sini, atau{' '}
                   <span className="text-emerald-600 underline decoration-emerald-400 underline-offset-2">
                     pilih file
                   </span>
@@ -164,7 +181,7 @@ export default function ControlPanel({
 
                 <div className="mt-4 flex items-center justify-between border-t border-emerald-200/60 pt-3">
                   <span className="text-xs text-emerald-700">
-                    Format CSV terdeteksi otomatis saat diproses
+                    Format file terdeteksi otomatis saat diproses
                   </span>
                   <button
                     type="button"
@@ -293,7 +310,7 @@ export default function ControlPanel({
               ? `Pastikan server FastAPI sudah berjalan di ${apiBaseUrl} sebelum memproses.`
               : file
                 ? `Siap melatih ${modelType === 'random_forest' ? 'Random Forest Regressor' : 'Linear Regression'} & memprediksi ${forecastDays} hari ${excludeWeekends ? 'kerja' : 'kalender'} ke depan.`
-                : 'Pilih file CSV terlebih dahulu untuk memulai pelatihan dan prediksi.'}
+                : 'Pilih file CSV atau Excel terlebih dahulu untuk memulai pelatihan dan prediksi.'}
           </p>
 
           <button

@@ -2,7 +2,7 @@
 Pipeline Machine Learning untuk prediksi limbah harian.
 
 Alur:
-    CSV (DataFrame) -> deteksi kolom -> data cleaning (opsional filter Senin–Jumat)
+    CSV/Excel (DataFrame) -> deteksi kolom -> data cleaning (opsional filter Senin–Jumat)
     -> feature engineering -> split kronologis 80:20
     -> Random Forest & Linear Regression -> evaluasi (MAE, RMSE, MAPE)
     -> retrain model terpilih pada seluruh data -> forecast rekursif
@@ -141,7 +141,7 @@ def detect_columns(df: pd.DataFrame) -> tuple[str, str]:
     """
     if df.empty or len(df.columns) < 2:
         raise PipelineError(
-            "File CSV harus memiliki minimal 2 kolom (1 kolom tanggal dan 1 kolom angka)."
+            "File dataset harus memiliki minimal 2 kolom (1 kolom tanggal dan 1 kolom angka)."
         )
 
     lower_map = {str(c).strip().lower(): c for c in df.columns}
@@ -161,7 +161,7 @@ def detect_columns(df: pd.DataFrame) -> tuple[str, str]:
 
     if best_date_col is None or best_date_ratio < 0.8:
         raise PipelineError(
-            "Kolom tanggal tidak ditemukan. Pastikan CSV memiliki kolom tanggal "
+            "Kolom tanggal tidak ditemukan. Pastikan file memiliki kolom tanggal "
             "(misal: 'ticket_date') dengan format tanggal yang valid."
         )
 
@@ -176,7 +176,7 @@ def detect_columns(df: pd.DataFrame) -> tuple[str, str]:
 
     if best_val_col is None or best_val_ratio < 0.8:
         raise PipelineError(
-            "Kolom angka (berat limbah) tidak ditemukan. Pastikan CSV memiliki "
+            "Kolom angka (berat limbah) tidak ditemukan. Pastikan file memiliki "
             "kolom numerik (misal: 'net_weight_kg')."
         )
 

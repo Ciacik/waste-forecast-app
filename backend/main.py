@@ -30,6 +30,16 @@ logger = logging.getLogger("waste_forecast")
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
+# Format file yang didukung (ekstensi dicek case-insensitive)
+CSV_EXTENSION = ".csv"
+EXCEL_ENGINES = {".xlsx": "openpyxl", ".xls": "xlrd"}
+ALLOWED_EXTENSIONS = (CSV_EXTENSION, *EXCEL_ENGINES)
+
+# Petunjuk nama kolom tanggal untuk mengenali nomor seri tanggal Excel (mis. 45292)
+DATE_NAME_HINTS = ("date", "tanggal", "tgl", "waktu", "time")
+EXCEL_SERIAL_MIN, EXCEL_SERIAL_MAX = 1, 2_958_465  # 1900-01-01 s/d 9999-12-31
+EXCEL_EPOCH = "1899-12-30"
+
 app = FastAPI(
     title="API Prediksi Limbah Harian",
     description="Prediksi berat limbah harian menggunakan Random Forest.",
@@ -65,6 +75,73 @@ def _read_csv(content: bytes) -> pd.DataFrame:
     raise HTTPException(status_code=400, detail=f"Encoding file tidak didukung: {last_error}")
 
 
+def _get_extension(filename: str | None) -> str:
+    return os.path.splitext(filename or "")[1].strip().lower()
+
+
+def _convert_excel_serial_dates(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Konversi kolom tanggal yang tersimpan sebagai nomor seri Excel (mis. 45292)
+    menjadi datetime. Hanya dilakukan jika belum ada kolom datetime, nama kolom
+    mengandung petunjuk tanggal, dan seluruh nilainya berada di rentang seri Excel.
+    """
+    if any(pd.api.types.is_datetime64_any_dtype(df[col]) for col in df.columns):
+        return df
+
+    for col in df.columns:
+        name = str(col).strip().lower()
+        series = df[col]
+        if not any(hint in name for hint in DATE_NAME_HINTS):
+            continue
+        if not pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+            continue
+        values = series.dropna()
+        if values.empty or not values.between(EXCEL_SERIAL_MIN, EXCEL_SERIAL_MAX).all():
+            continue
+        df[col] = pd.to_datetime(series, unit="D", origin=EXCEL_EPOCH, errors="coerce")
+    return df
+
+
+def _normalize_excel_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Rapikan DataFrame hasil Excel agar siap masuk pipeline deteksi kolom & cleaning."""
+    # Hapus baris & kolom yang seluruhnya kosong (umum pada sheet Excel)
+    df = df.dropna(axis=0, how="all").dropna(axis=1, how="all").copy()
+    if df.empty or len(df.columns) == 0:
+        raise HTTPException(
+            status_code=400, detail="Sheet pertama pada file Excel tidak berisi data."
+        )
+
+    df.columns = [str(col).strip() for col in df.columns]
+    df = _convert_excel_serial_dates(df)
+    return df.reset_index(drop=True)
+
+
+def _read_excel(content: bytes, extension: str) -> pd.DataFrame:
+    """Baca sheet pertama file Excel (.xlsx via openpyxl, .xls via xlrd)."""
+    engine = EXCEL_ENGINES[extension]
+    try:
+        df = pd.read_excel(io.BytesIO(content), sheet_name=0, engine=engine)
+    except ImportError as exc:
+        logger.exception("Pustaka pembaca Excel '%s' belum terpasang", engine)
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                f"Pustaka pembaca Excel ('{engine}') belum terpasang di server. "
+                "Jalankan 'pip install -r requirements.txt' pada folder backend."
+            ),
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 - file rusak / format tidak sesuai ekstensi
+        logger.warning("Gagal membaca file Excel (%s): %s", extension, exc)
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Gagal membaca file Excel. Pastikan file tidak rusak, tidak diproteksi "
+                f"kata sandi, dan isinya sesuai dengan ekstensi {extension}."
+            ),
+        ) from exc
+    return _normalize_excel_frame(df)
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"status": "ok", "message": "Server prediksi limbah berjalan normal."}
@@ -72,7 +149,9 @@ def health() -> dict:
 
 @app.post("/api/predict")
 async def predict(
-    file: UploadFile = File(..., description="File CSV berisi kolom tanggal dan berat limbah"),
+    file: UploadFile = File(
+        ..., description="File CSV/Excel (.csv, .xlsx, .xls) berisi kolom tanggal dan berat limbah"
+    ),
     forecast_days: int = Form(FORECAST_DEFAULT_DAYS),
     exclude_weekends: bool = Form(
         True, description="True: hanya Senin–Jumat (lag 5, bdate_range); False: Senin–Minggu (lag 7)"
@@ -81,8 +160,12 @@ async def predict(
         DEFAULT_MODEL_TYPE, description="Model utama: 'random_forest' atau 'linear_regression'"
     ),
 ) -> dict:
-    if not (file.filename or "").lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Format file harus .csv")
+    extension = _get_extension(file.filename)
+    if extension not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Format file tidak didukung. Hanya file .csv, .xlsx, atau .xls yang dapat diunggah.",
+        )
 
     if not FORECAST_MIN_DAYS <= forecast_days <= FORECAST_MAX_DAYS:
         raise HTTPException(
@@ -99,11 +182,15 @@ async def predict(
 
     content = await file.read()
     if not content:
-        raise HTTPException(status_code=400, detail="File CSV kosong.")
+        raise HTTPException(status_code=400, detail="File dataset kosong.")
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Ukuran file melebihi batas 20 MB.")
 
-    df = _read_csv(content)
+    if extension == CSV_EXTENSION:
+        df = _read_csv(content)
+    else:
+        # Parsing Excel relatif berat -> jalankan di threadpool
+        df = await run_in_threadpool(_read_excel, content, extension)
 
     try:
         # Training model bersifat CPU-bound -> jalankan di threadpool

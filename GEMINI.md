@@ -5,7 +5,7 @@
 - **Frontend (`/frontend`):** React (Vite), Tailwind CSS, Recharts, Lucide-React.
 
 ## Machine Learning & Data Rules (WAJIB)
-1. **Fleksibilitas CSV:** Default membaca kolom `ticket_date` dan `net_weight_kg`, tetapi tetap mendukung auto-detect jika user meng-upload CSV lain dengan 1 kolom tanggal dan 1 kolom angka.
+1. **Fleksibilitas Dataset:** Default membaca kolom `ticket_date` dan `net_weight_kg`, tetapi tetap mendukung auto-detect jika user meng-upload CSV/Excel (`.csv`, `.xlsx`, `.xls`) lain dengan 1 kolom tanggal dan 1 kolom angka.
 2. **Data Cleaning Otomatis:**
    - Parse tanggal ke `datetime` dan urutkan secara kronologis (ascending).
    - Jika ada tanggal duplikat, gabungkan menggunakan **rata-rata (`mean`)**, JANGAN `sum`.

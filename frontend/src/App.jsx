@@ -50,7 +50,7 @@ export default function App() {
 
   const handlePredict = async () => {
     if (!file) {
-      setError('Silakan pilih file CSV terlebih dahulu sebelum memproses.');
+      setError('Silakan pilih file CSV atau Excel terlebih dahulu sebelum memproses.');
       return;
     }
 
@@ -114,6 +114,7 @@ export default function App() {
           loading={loading}
           error={error}
           onClearError={() => setError(null)}
+          onFileError={setError}
           onSubmit={handlePredict}
           backendOnline={health.status === 'online'}
           apiBaseUrl={API_BASE_URL}
@@ -156,7 +157,7 @@ export default function App() {
               Belum Ada Hasil Prediksi
             </h3>
             <p className="mt-1.5 max-w-md text-sm text-slate-500">
-              Unggah file CSV limbah harian di panel atas, atur parameter model, lalu klik{' '}
+              Unggah file CSV atau Excel limbah harian di panel atas, atur parameter model, lalu klik{' '}
               <span className="font-semibold text-slate-700">Proses &amp; Prediksi</span> untuk
               melihat evaluasi metrik, grafik time-series, pola mingguan, dan tabel forecast.
             </p>
