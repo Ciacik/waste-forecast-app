@@ -116,8 +116,6 @@ export default function App() {
           onClearError={() => setError(null)}
           onFileError={setError}
           onSubmit={handlePredict}
-          backendOnline={health.status === 'online'}
-          apiBaseUrl={API_BASE_URL}
         />
 
         {result ? (

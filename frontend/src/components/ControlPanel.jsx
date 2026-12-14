@@ -36,8 +36,6 @@ export default function ControlPanel({
   onClearError,
   onFileError,
   onSubmit,
-  backendOnline,
-  apiBaseUrl,
 }) {
   const inputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -306,11 +304,9 @@ export default function ControlPanel({
         {/* Tombol Submit */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="text-xs text-slate-500">
-            {!backendOnline
-              ? `Pastikan server FastAPI sudah berjalan di ${apiBaseUrl} sebelum memproses.`
-              : file
-                ? `Siap melatih ${modelType === 'random_forest' ? 'Random Forest Regressor' : 'Linear Regression'} & memprediksi ${forecastDays} hari ${excludeWeekends ? 'kerja' : 'kalender'} ke depan.`
-                : 'Pilih file CSV atau Excel terlebih dahulu untuk memulai pelatihan dan prediksi.'}
+            {file
+              ? `Siap melatih ${modelType === 'random_forest' ? 'Random Forest Regressor' : 'Linear Regression'} & memprediksi ${forecastDays} hari ${excludeWeekends ? 'kerja' : 'kalender'} ke depan.`
+              : 'Pilih file CSV atau Excel terlebih dahulu untuk memulai pelatihan dan prediksi.'}
           </p>
 
           <button
